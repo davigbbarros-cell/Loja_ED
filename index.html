@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexus OS v16 | Davi Gabriel Elite</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;700&display=swap');
+        
+        :root {
+            --cyan: #00f2ff; --magenta: #ff0055; --bg: #020205;
+            --panel: rgba(10, 10, 20, 0.98); --border: rgba(0, 242, 255, 0.25);
+            --adm-gold: #d4ff00; --text: #e0e0e0;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Fira Code', monospace; }
+        body { background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+
+        /* FUNDOS */
+        #bg-matrix { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -2; opacity: 0.12; }
+        #canvas-3d { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+
+        /* HEADER */
+        header { 
+            position: fixed; top: 0; width: 100%; height: 65px; background: rgba(0,0,0,0.95);
+            border-bottom: 1px solid var(--border); display: flex; justify-content: space-between;
+            align-items: center; padding: 0 25px; z-index: 100; backdrop-filter: blur(15px);
+        }
+
+        /* BOT DRAWER TURBINADO */
+        #bot-drawer {
+            position: fixed; right: -400px; top: 0; width: 380px; height: 100%;
+            background: var(--panel); border-left: 1px solid var(--border);
+            transition: 0.5s cubic-bezier(0.4, 0, 0.2, 1); z-index: 200; display: flex; flex-direction: column;
+            box-shadow: -20px 0 50px rgba(0,242,255,0.05);
+        }
+        #bot-drawer.open { right: 0; }
+        #bot-log { flex: 1; overflow-y: auto; padding: 25px; display: flex; flex-direction: column; gap: 15px; margin-top: 50px; scroll-behavior: smooth; }
+        .msg { padding: 12px 15px; border-radius: 4px; font-size: 12px; line-height: 1.5; max-width: 90%; word-wrap: break-word; }
+        .msg-bot { background: rgba(0, 242, 255, 0.08); border-left: 3px solid var(--cyan); align-self: flex-start; }
+        .msg-usr { background: rgba(255, 0, 85, 0.08); border-right: 3px solid var(--magenta); align-self: flex-end; color: #fff; }
+        .bot-input { padding: 15px; background: #000; display: flex; gap: 10px; border-top: 1px solid var(--border); }
+        .bot-input input { flex: 1; background: transparent; border: none; color: #fff; outline: none; font-size: 13px; }
+
+        /* VIEWS */
+        #main-content { width: 100%; height: 100%; display: flex; justify-content: center; overflow-y: auto; padding-top: 90px; }
+        .view { display: none; width: 90%; max-width: 1200px; flex-direction: column; align-items: center; padding-bottom: 60px; }
+        .view.active { display: flex; animation: fadeIn 0.4s ease; }
+
+        /* UI ELEMENTS */
+        .btn { 
+            background: rgba(0,0,0,0.5); border: 1px solid var(--cyan); color: var(--cyan); 
+            padding: 10px 22px; cursor: pointer; font-weight: 700; text-transform: uppercase; font-size: 11px;
+            transition: 0.2s; clip-path: polygon(8% 0, 100% 0, 92% 100%, 0% 100%);
+        }
+        .btn:hover { background: var(--cyan); color: #000; box-shadow: 0 0 15px var(--cyan); }
+        .btn-adm { border-color: var(--adm-gold); color: var(--adm-gold); }
+        .btn-adm:hover { background: var(--adm-gold); color: #000; box-shadow: 0 0 15px var(--adm-gold); }
+        .btn-del { border-color: var(--magenta); color: var(--magenta); font-size: 9px; padding: 6px 12px; }
+        .btn-del:hover { background: var(--magenta); color: #fff; box-shadow: 0 0 10px var(--magenta); }
+        
+        .card { background: rgba(15, 15, 25, 0.85); border: 1px solid #1a1a2e; padding: 20px; border-radius: 4px; transition: 0.3s; }
+        .card:hover { border-color: var(--cyan); box-shadow: 0 0 15px rgba(0,242,255,0.1); }
+        .grid { display: grid; width: 100%; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px; margin: 25px 0; }
+        
+        .adm-section { width: 100%; background: rgba(0,0,0,0.6); border: 1px solid var(--adm-gold); padding: 25px; margin-bottom: 20px; border-radius: 4px; }
+        .adm-input { background: #000; border: 1px solid #333; color: var(--text); padding: 12px; margin: 5px 0; width: 100%; outline: none; font-size: 12px; transition: 0.3s; }
+        .adm-input:focus { border-color: var(--cyan); }
+
+        .stars { display: flex; gap: 10px; margin: 15px 0; }
+        .star { cursor: pointer; font-size: 28px; color: #333; transition: 0.2s; }
+        .star.active { color: #ffaa00; text-shadow: 0 0 15px #ffaa00; transform: scale(1.1); }
+
+        /* COFRE MODAL */
+        #vault-modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 450px; background: rgba(5,5,10,0.98); border: 2px solid var(--adm-gold); padding: 35px; z-index: 1000; display: none; box-shadow: 0 0 60px rgba(212, 255, 0, 0.15); backdrop-filter: blur(10px); }
+        .vault-stat { display: flex; justify-content: space-between; border-bottom: 1px dashed #333; padding: 12px 0; font-size: 14px; }
+        
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body onclick="Sfx.play('click')">
+
+<canvas id="bg-matrix"></canvas>
+<div id="canvas-3d"></div>
+
+<header>
+    <div style="display: flex; flex-direction: column;">
+        <span style="font-size: 10px; color: var(--cyan); font-weight: bold; letter-spacing: 2px;">NEXUS_OS_v16</span>
+        <span id="header-user" style="font-size: 14px; color: #fff; font-weight: 700;">OFFLINE</span>
+    </div>
+    <div style="display: flex; gap: 15px; align-items: center;">
+        <button class="btn btn-adm" id="vault-btn" onclick="App.toggleVault()" style="display:none;"><i class="fas fa-vault"></i> COFRE FINANÇAS</button>
+        <button class="btn" id="logout-btn" onclick="App.logout()" style="display:none; border-color: var(--magenta); color: var(--magenta);">DESCONECTAR</button>
+        <button onclick="Bot.toggle()" style="background:none; border:none; color:var(--cyan); font-size: 24px; cursor:pointer; transition: 0.3s;" onmouseover="this.style.textShadow='0 0 10px var(--cyan)'" onmouseout="this.style.textShadow='none'"><i class="fas fa-robot"></i></button>
+    </div>
+</header>
+
+<aside id="bot-drawer">
+    <div style="padding: 20px 25px; background: rgba(0,0,0,0.8); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-size: 12px; color: var(--cyan); font-weight: bold;"><i class="fas fa-microchip"></i> NEXUS AI CORE</span>
+        <span onclick="Bot.toggle()" style="cursor:pointer; color: var(--magenta); font-size: 11px; font-weight: bold;">[X] FECHAR</span>
+    </div>
+    <div id="bot-log">
+        <div class="msg msg-bot">Sistema Iniciado. Olá. Digite <b>/ajuda</b> para ver meus comandos.</div>
+    </div>
+    <div class="bot-input">
+        <input type="text" id="bot-field" placeholder="Insira o comando..." onkeypress="if(event.key==='Enter') Bot.exec()">
+        <button onclick="Bot.exec()" style="background:none; border:none; color:var(--cyan); cursor:pointer; font-size: 16px;"><i class="fas fa-paper-plane"></i></button>
+    </div>
+</aside>
+
+<div id="vault-modal">
+    <h2 style="color:var(--adm-gold); margin-bottom: 20px; text-align: center;"><i class="fas fa-lock"></i> COFRE NEXUS</h2>
+    <div id="vault-content" style="margin-bottom: 25px;"></div>
+    <button class="btn btn-adm" style="width:100%; font-size: 14px;" onclick="App.toggleVault()">FECHAR E TRANCAR</button>
+</div>
+
+<main id="main-content">
+    <section id="view-login" class="view active">
+        <div style="background: var(--panel); border: 1px solid var(--border); padding: 50px; width: 400px; text-align: center; box-shadow: 0 0 30px rgba(0,242,255,0.05);">
+            <h2 style="color:var(--cyan); margin-bottom:30px; letter-spacing: 2px;">AUTENTICAÇÃO</h2>
+            <input type="text" id="user" class="adm-input" placeholder="ID DO OPERADOR">
+            <input type="password" id="pass" class="adm-input" placeholder="SENHA DE ACESSO">
+            <button class="btn" style="width:100%; margin-top:25px; font-size: 13px;" onclick="App.login()">INICIAR SESSÃO</button>
+        </div>
+    </section>
+
+    <section id="view-pin" class="view">
+        <div style="background: var(--panel); border: 1px solid var(--adm-gold); padding: 50px; text-align: center; width: 380px;">
+            <h2 style="color:var(--adm-gold);">ACESSO MESTRE</h2>
+            <div id="pin-dots" style="font-size:32px; margin:25px 0; color:var(--adm-gold); letter-spacing: 8px;">*****</div>
+            <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:15px;" id="pin-pad"></div>
+            <button class="btn btn-adm" style="width:100%; margin-top:30px;" onclick="App.checkPin()">AUTENTICAR PIN</button>
+        </div>
+    </section>
+
+    <section id="view-menu" class="view">
+        <div class="grid" id="menu-grid"></div>
+        <div style="background:var(--panel); width:100%; padding:30px; border:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+            <div>
+                <span style="color: #888; font-size: 12px;">VALOR TOTAL:</span><br>
+                <h2 style="color: #fff;">R$ <span id="total-val">0.00</span></h2>
+            </div>
+            <button class="btn" style="padding: 15px 30px; font-size: 14px;" onclick="App.checkout()">FINALIZAR COMPRA</button>
+        </div>
+    </section>
+
+    <section id="view-summary" class="view">
+        <div style="background: var(--panel); border: 1px solid var(--adm-gold); padding: 45px; width: 500px; text-align: center;">
+            <h2 style="color:var(--adm-gold); margin-bottom: 25px;">RESUMO DO PEDIDO</h2>
+            <div id="summary-items" style="text-align: left; margin-bottom: 25px; font-size: 14px; line-height: 1.8; border-bottom: 1px solid #333; padding-bottom: 15px;"></div>
+            <h2 style="margin-bottom: 35px; color: #fff;">TOTAL: R$ <span id="summary-total">0.00</span></h2>
+            <button class="btn" style="width:100%;" onclick="App.switch('view-rate')">CONTINUAR PARA AVALIAÇÃO</button>
+        </div>
+    </section>
+
+    <section id="view-rate" class="view">
+        <div style="background: var(--panel); border: 1px solid var(--cyan); padding: 45px; width: 480px; text-align: center;">
+            <h2 style="color:var(--cyan);">SISTEMA DE FEEDBACK</h2>
+            <p style="color: #888; font-size: 12px; margin-top: 10px;">Como foi sua experiência?</p>
+            <div class="stars" id="star-box" style="justify-content: center; margin: 25px 0;">
+                <i class="fas fa-star star" data-v="1"></i><i class="fas fa-star star" data-v="2"></i><i class="fas fa-star star" data-v="3"></i><i class="fas fa-star star" data-v="4"></i><i class="fas fa-star star" data-v="5"></i>
+            </div>
+            <textarea id="rate-comment" class="adm-input" placeholder="Deixe seu comentário (Opcional)..." style="height: 100px; resize: none;"></textarea>
+            <button class="btn" style="width:100%; margin-top: 25px;" onclick="App.submitRating()">ENVIAR AVALIAÇÃO</button>
+        </div>
+    </section>
+
+    <section id="view-admin" class="view">
+        <div style="display:grid; grid-template-columns: 1.2fr 1fr; gap:25px; width:100%;">
+            <div class="adm-section">
+                <h3 style="color: var(--adm-gold); margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px;"><i class="fas fa-list"></i> HISTÓRICO DE PEDIDOS</h3>
+                <div id="adm-orders" style="max-height: 400px; overflow-y: auto; padding-right: 10px;"></div>
+            </div>
+            
+            <div style="display: flex; flex-direction: column; gap: 25px;">
+                <div class="adm-section" style="border-color: var(--cyan); margin-bottom: 0;">
+                    <h3 style="color: var(--cyan); margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px;"><i class="fas fa-chart-bar"></i> PRODUTOS MAIS VENDIDOS</h3>
+                    <div style="background: #000; padding: 15px; border-radius: 4px;">
+                        <canvas id="salesChart" style="max-height: 220px;"></canvas>
+                    </div>
+                </div>
+
+                <div class="adm-section" style="border-color: var(--cyan); margin-bottom: 0;">
+                    <h3 style="color: var(--cyan); margin-bottom: 15px;"><i class="fas fa-plus-circle"></i> NOVO PRODUTO</h3>
+                    <input type="text" id="adm-n" class="adm-input" placeholder="Nome do Produto">
+                    <input type="number" id="adm-p" class="adm-input" placeholder="Preço (Ex: 10.50)">
+                    <button class="btn" style="width:100%; margin-top: 10px;" onclick="App.addItem()">ADICIONAR AO CARDÁPIO</button>
+                    <div id="adm-menu-list" style="margin-top:15px; font-size:12px; border-top: 1px solid #333; padding-top: 15px;"></div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="adm-section" style="margin-top:25px; width: 100%;">
+            <h3 style="color: var(--adm-gold); margin-bottom: 20px; border-bottom: 1px solid #333; padding-bottom: 10px;"><i class="fas fa-comments"></i> FEEDBACK DOS CLIENTES</h3>
+            <div id="adm-ratings" style="display:grid; grid-template-columns: 1fr 1fr; gap:15px;"></div>
+        </div>
+    </section>
+</main>
+<script>
+    // --- MOTOR DE ÁUDIO INTACTO ---
+    const Sfx = {
+        ctx: new (window.AudioContext || window.webkitAudioContext)(),
+        play(type) {
+            if (this.ctx.state === 'suspended') this.ctx.resume();
+            const osc = this.ctx.createOscillator(); const gain = this.ctx.createGain();
+            osc.connect(gain); gain.connect(this.ctx.destination);
+            osc.type = 'sine'; osc.frequency.setValueAtTime(type === 'click' ? 850 : 400, this.ctx.currentTime);
+            gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+            osc.start(); osc.stop(this.ctx.currentTime + 0.1);
+        }
+    };
+
+    // --- BANCO DE DADOS ---
+    let STATE = JSON.parse(localStorage.getItem('NEXUS_v16_DB')) || {
+        user: null, isAdm: false,
+        products: [{id:1, n:"Coxinha Suprema", p:9.5, s:0}, {id:2, n:"Dudu Artesanal", p:7.0, s:0}],
+        orders: [], ratings: []
+    };
+    const save = () => localStorage.setItem('NEXUS_v16_DB', JSON.stringify(STATE));
+
+    // --- NÚCLEO DO APP ---
+    const App = {
+        cart: {}, pin: "", selectedStars: 0, chart: null,
+        
+        init() {
+            this.renderPinPad(); this.setupStars();
+            if(STATE.user) {
+                document.getElementById('header-user').innerText = STATE.user;
+                STATE.isAdm ? (this.switch('view-admin'), this.renderAdm()) : (this.switch('view-menu'), this.renderMenu());
+                this.updateHeader();
+            }
+        },
+
+        switch(id) {
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        },
+
+        updateHeader() {
+            const a = !!STATE.user;
+            document.getElementById('logout-btn').style.display = a ? 'block' : 'none';
+            document.getElementById('vault-btn').style.display = (a && STATE.isAdm) ? 'block' : 'none';
+        },
+
+        login() {
+            const u = document.getElementById('user').value, p = document.getElementById('pass').value;
+            if(u === "ADM-ERIC-DAVI" && p === "GGE-ED") return this.switch('view-pin');
+            if(u) { STATE.user = u; save(); location.reload(); }
+        },
+
+        logout() { STATE.user = null; STATE.isAdm = false; save(); location.reload(); },
+
+        renderMenu() {
+            document.getElementById('menu-grid').innerHTML = STATE.products.map(p => `
+                <div class="card">
+                    <b style="font-size: 15px;">${p.n}</b><br><span style="color:var(--cyan); font-size: 13px;">R$ ${p.p.toFixed(2)}</span>
+                    <div style="margin-top:15px; display:flex; gap:10px; align-items:center;">
+                        <button class="btn" style="padding: 5px 15px;" onclick="App.upd(${p.id},-1)">-</button> 
+                        <span id="q-${p.id}" style="font-size: 16px; font-weight: bold; width: 20px; text-align:center;">${this.cart[p.id]||0}</span> 
+                        <button class="btn" style="padding: 5px 15px;" onclick="App.upd(${p.id},1)">+</button>
+                    </div>
+                </div>
+            `).join('');
+        },
+
+        upd(id, amt) {
+            this.cart[id] = Math.max(0, (this.cart[id] || 0) + amt);
+            this.renderMenu();
+            let t = 0; STATE.products.forEach(p => t += (this.cart[p.id]||0) * p.p);
+            document.getElementById('total-val').innerText = t.toFixed(2);
+        },
+
+        checkout() {
+            let t = 0; let items = [];
+            STATE.products.forEach(p => { 
+                if(this.cart[p.id] > 0) { 
+                    t += this.cart[p.id] * p.p; items.push(`${this.cart[p.id]}x ${p.n}`); 
+                    p.s += this.cart[p.id]; // Adiciona nas vendas para o gráfico
+                } 
+            });
+            if(t === 0) return alert("CARRINHO VAZIO. SELECIONE UM ITEM.");
+            
+            // Salva pedido com a data EXATA em milissegundos
+            STATE.orders.push({ id: Date.now(), user: STATE.user, items: items.join(', '), total: t, date: Date.now() });
+            save();
+            
+            document.getElementById('summary-items').innerHTML = items.join('<br>');
+            document.getElementById('summary-total').innerText = t.toFixed(2);
+            this.switch('view-summary');
+        },
+
+        submitRating() {
+            if(!this.selectedStars) return alert("POR FAVOR, SELECIONE UMA NOTA (ESTRELAS).");
+            STATE.ratings.push({ id: Date.now(), user: STATE.user, stars: this.selectedStars, comment: document.getElementById('rate-comment').value });
+            save(); 
+            alert("PEDIDO FINALIZADO E AVALIADO COM SUCESSO!"); 
+            location.reload();
+        },
+
+        renderPinPad() {
+            const p = document.getElementById('pin-pad');
+            for(let i=1; i<=9; i++) p.innerHTML += `<button class="btn" onclick="App.pin+=${i};App.updPin()">${i}</button>`;
+            p.innerHTML += `<button class="btn" onclick="App.pin='';App.updPin()">C</button>`;
+            p.innerHTML += `<button class="btn" onclick="App.pin+='0';App.updPin()">0</button>`;
+        },
+        updPin() { document.getElementById('pin-dots').innerText = "*".repeat(this.pin.length); },
+        checkPin() { 
+            if(this.pin === "13579") { STATE.isAdm = true; STATE.user = "DAVI_GABRIEL_ADM"; save(); location.reload(); } 
+            else { alert("PIN INCORRETO"); this.pin = ""; this.updPin(); }
+        },
+
+        // --- FUNÇÕES ADM ---
+        addItem() {
+            const n = document.getElementById('adm-n').value, p = parseFloat(document.getElementById('adm-p').value);
+            if(n && p) { STATE.products.push({id: Date.now(), n, p, s: 0}); save(); this.renderAdm(); document.getElementById('adm-n').value=''; document.getElementById('adm-p').value=''; }
+        },
+        
+        // FUNÇÕES DE EXCLUIR QUE VOCÊ PEDIU
+        delOrder(id) { 
+            if(confirm("Deseja apagar este pedido do histórico?")) {
+                STATE.orders = STATE.orders.filter(o => o.id !== id); save(); this.renderAdm(); 
+            }
+        },
+        delRate(id) { 
+            if(confirm("Deseja apagar esta avaliação?")) {
+                STATE.ratings = STATE.ratings.filter(r => r.id !== id); save(); this.renderAdm(); 
+            }
+        },
+        delProduct(id) {
+            STATE.products = STATE.products.filter(p => p.id !== id); save(); this.renderAdm();
+        },
+        
+        // COFRE COM CÁLCULO PRECISO
+        toggleVault() {
+            const v = document.getElementById('vault-modal');
+            const now = Date.now();
+            const dayMs = 86400000;
+            
+            // Função para calcular baseado em dias
+            const calc = (days) => STATE.orders.filter(o => (now - o.date) <= (days * dayMs)).reduce((acc, curr) => acc + curr.total, 0);
+            const total = STATE.orders.reduce((acc, curr) => acc + curr.total, 0);
+            
+            document.getElementById('vault-content').innerHTML = `
+                <div class="vault-stat"><b style="color:var(--adm-gold)">TOTAL HISTÓRICO:</b> <span>R$ ${total.toFixed(2)}</span></div>
+                <div class="vault-stat"><b>ÚLTIMOS 365 DIAS:</b> <span style="color:var(--cyan)">R$ ${calc(365).toFixed(2)}</span></div>
+                <div class="vault-stat"><b>ÚLTIMOS 30 DIAS:</b> <span style="color:var(--cyan)">R$ ${calc(30).toFixed(2)}</span></div>
+                <div class="vault-stat"><b>ÚLTIMOS 7 DIAS:</b> <span style="color:var(--cyan)">R$ ${calc(7).toFixed(2)}</span></div>
+                <div class="vault-stat"><b>HOJE (24H):</b> <span style="color:#0f0">R$ ${calc(1).toFixed(2)}</span></div>
+            `;
+            v.style.display = v.style.display === 'block' ? 'none' : 'block';
+        },
+
+        renderAdm() {
+            // Renderiza Pedidos com botão Excluir
+            document.getElementById('adm-orders').innerHTML = STATE.orders.slice().reverse().map(o => `
+                <div style="background:rgba(255,255,255,0.05); padding:15px; border-left:3px solid var(--adm-gold); margin-bottom:10px; display:flex; justify-content:space-between; align-items:center;">
+                    <div style="font-size: 12px; line-height:1.5;">
+                        <b style="color:var(--adm-gold)">${o.user}</b><br>
+                        ${o.items} <br>
+                        <b style="color:#fff">Total: R$ ${o.total.toFixed(2)}</b>
+                    </div>
+                    <button class="btn btn-del" onclick="App.delOrder(${o.id})"><i class="fas fa-trash"></i> EXCLUIR</button>
+                </div>
+            `).join('') || "<p style='font-size:12px; color:#888;'>Nenhum pedido registrado.</p>";
+
+            // Renderiza Avaliações com botão Excluir
+            document.getElementById('adm-ratings').innerHTML = STATE.ratings.slice().reverse().map(r => `
+                <div style="background:rgba(0,242,255,0.05); padding:15px; border:1px solid rgba(0,242,255,0.2); font-size:12px;">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                        <b style="color:var(--cyan);">${r.user}</b>
+                        <span style="color:#ffaa00;">${"★".repeat(r.stars)}</span>
+                    </div>
+                    <i style="color:#aaa;">"${r.comment || "Sem comentário"}"</i>
+                    <div style="margin-top:10px; text-align:right;">
+                        <button class="btn btn-del" onclick="App.delRate(${r.id})">APAGAR</button>
+                    </div>
+                </div>
+            `).join('') || "<p style='font-size:12px; color:#888;'>Nenhuma avaliação registrada.</p>";
+
+            // Renderiza Lista de Produtos para Excluir
+            document.getElementById('adm-menu-list').innerHTML = STATE.products.map(p => `
+                <div style="display:flex; justify-content:space-between; padding: 8px 0; border-bottom: 1px dashed #333;">
+                    <span>${p.n} - R$ ${p.p.toFixed(2)}</span>
+                    <span onclick="App.delProduct(${p.id})" style="color:var(--magenta); cursor:pointer; font-weight:bold;">[X]</span>
+                </div>
+            `).join('');
+
+            this.updateChart();
+        },
+
+        // GRÁFICO DE VENDAS (CHART.JS)
+        updateChart() {
+            const ctx = document.getElementById('salesChart').getContext('2d');
+            if(this.chart) this.chart.destroy();
+            
+            // Ordena produtos para o gráfico ficar bonito
+            const sortedProducts = [...STATE.products].sort((a,b) => b.s - a.s);
+            
+            this.chart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: sortedProducts.map(p => p.n),
+                    datasets: [{ 
+                        label: 'Unidades Vendidas', 
+                        data: sortedProducts.map(p => p.s), 
+                        backgroundColor: '#00f2ff',
+                        borderColor: '#000',
+                        borderWidth: 1
+                    }]
+                },
+                options: { 
+                    scales: { 
+                        y: { beginAtZero: true, ticks: { color: '#888' } },
+                        x: { ticks: { color: '#888' } }
+                    }, 
+                    plugins: { legend: { display: false } } 
+                }
+            });
+        },
+
+        setupStars() {
+            document.querySelectorAll('.star').forEach(s => {
+                s.onclick = () => {
+                    this.selectedStars = s.dataset.v;
+                    document.querySelectorAll('.star').forEach(st => st.classList.toggle('active', st.dataset.v <= this.selectedStars));
+                }
+            });
+        }
+    };
+
+    // --- NEXUS BOT MÁXIMO ---
+    const Bot = {
+        typing: false,
+        toggle() { document.getElementById('bot-drawer').classList.toggle('open'); },
+        post(t, cls='bot') {
+            const log = document.getElementById('bot-log');
+            log.innerHTML += `<div class="msg msg-${cls}">${t}</div>`;
+            log.scrollTop = log.scrollHeight;
+        },
+        exec() {
+            if(this.typing) return;
+            const i = document.getElementById('bot-field');
+            const q = i.value.trim().toLowerCase(); 
+            if(!q) return;
+            
+            this.post(i.value, 'usr'); 
+            i.value = '';
+            this.typing = true;
+            
+            // Efeito visual de carregamento
+            const msgId = 'temp-' + Date.now();
+            const log = document.getElementById('bot-log');
+            log.innerHTML += `<div id="${msgId}" class="msg msg-bot" style="color:#666; font-style:italic;">Processando...</div>`;
+            log.scrollTop = log.scrollHeight;
+
+            setTimeout(() => {
+                const el = document.getElementById(msgId);
+                let resp = "";
+
+                // Inteligência de Comandos
+                if(q.match(/ajuda|comandos|help/)) {
+                    resp = "<b>COMANDOS DISPONÍVEIS:</b><br>• <b>/menu</b>: Ver produtos<br>• <b>/total</b>: Valor do seu carrinho<br>• <b>/limpar</b>: Limpar a tela<br>• <b>/status</b>: Sistema";
+                }
+                else if(q.match(/\/menu|cardapio|cardápio/)) {
+                    if(STATE.products.length === 0) resp = "O cardápio está vazio no momento.";
+                    else resp = "<b>CARDÁPIO:</b><br>" + STATE.products.map(p => `• ${p.n} - R$ ${p.p.toFixed(2)}`).join('<br>');
+                }
+                else if(q.match(/\/total|carrinho/)) {
+                    let t = 0; STATE.products.forEach(p => t += (App.cart[p.id]||0) * p.p);
+                    resp = t > 0 ? `Seu carrinho está em <b>R$ ${t.toFixed(2)}</b>.` : "Seu carrinho está totalmente vazio.";
+                }
+                else if(q.match(/\/limpar|clear/)) {
+                    document.getElementById('bot-log').innerHTML = `<div class="msg msg-bot">Terminal limpo. Como posso ajudar?</div>`;
+                    this.typing = false; return;
+                }
+                else if(q.match(/\/status/)) {
+                    resp = `<b>STATUS DO NEXUS:</b><br>Usuário: ${STATE.user || "Desconhecido"}<br>Produtos cadastrados: ${STATE.products.length}<br>Pedidos Concluídos: ${STATE.orders.length}`;
+                }
+                else if(q.includes('davi') || q.includes('gabriel')) {
+                    resp = "<span style='color:var(--adm-gold); font-weight:bold;'><i class='fas fa-crown'></i> Davi Gabriel detectado. Bem-vindo, Administrador Supremo. O código está estabilizado.</span>";
+                }
+                else if(q.match(/oi|ola|olá|bom dia|boa tarde|boa noite/)) {
+                    resp = `Saudações! Eu sou o Nexus AI. Use <b>/ajuda</b> se precisar de algo específico.`;
+                }
+                else {
+                    resp = "Comando não reconhecido no banco de dados. Digite <b>/ajuda</b> para opções.";
+                }
+
+                // Substitui o "Processando..." pela resposta real
+                el.innerHTML = resp;
+                el.style.color = "var(--text)";
+                el.style.fontStyle = "normal";
+                log.scrollTop = log.scrollHeight;
+                this.typing = false;
+                Sfx.play('click');
+            }, 700);
+        }
+    };
+
+    // --- VISUAIS ---
+    function initMatrix() {
+        const c = document.getElementById('bg-matrix'); const ctx = c.getContext('2d');
+        let w = c.width = window.innerWidth, h = c.height = window.innerHeight;
+        let cols = Array(Math.floor(w/20)).fill(0);
+        setInterval(() => {
+            ctx.fillStyle = 'rgba(2,2,5,0.1)'; ctx.fillRect(0,0,w,h);
+            ctx.fillStyle = '#00f2ff'; ctx.font = '15px monospace';
+            cols.forEach((y, x) => {
+                ctx.fillText(String.fromCharCode(Math.random()*128), x*20, y);
+                cols[x] = y > 100 + Math.random()*10000 ? 0 : y + 20;
+            });
+        }, 50);
+    }
+
+    function init3D() {
+        const s = new THREE.Scene(); const cam = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+        const r = new THREE.WebGLRenderer({alpha:true}); r.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('canvas-3d').appendChild(r.domElement);
+        const mesh = new THREE.Mesh(new THREE.TorusKnotGeometry(10, 3, 100, 16), new THREE.MeshBasicMaterial({color: 0x00f2ff, wireframe: true, opacity: 0.05, transparent:true}));
+        s.add(mesh); cam.position.z = 40;
+        function anim() { requestAnimationFrame(anim); mesh.rotation.x += 0.003; mesh.rotation.y += 0.005; r.render(s, cam); }
+        anim();
+    }
+
+    initMatrix(); init3D(); App.init();
+</script>
+</body>
+</html>
